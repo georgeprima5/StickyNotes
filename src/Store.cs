@@ -132,10 +132,26 @@ namespace StickyNotes
                     File.Move(TmpPath, FilePath);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // 存檔失敗不該把程式打斷，下一次變更會再存一次
+                // 存檔失敗不該把程式打斷，但也絕不能無聲無息——
+                // 之前就是因為完全沒有徵兆，壞了兩天才被發現。
+                LogFailure(ex);
             }
+        }
+
+        /// <summary>把存檔失敗寫進 error.log，讓問題留下痕跡。</summary>
+        private static void LogFailure(Exception ex)
+        {
+            try
+            {
+                if (!Directory.Exists(Dir)) Directory.CreateDirectory(Dir);
+                File.AppendAllText(
+                    Path.Combine(Dir, "error.log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  存檔失敗\r\n" + ex + "\r\n\r\n",
+                    new UTF8Encoding(false));
+            }
+            catch { }
         }
 
         private static void Field(StringBuilder sb, string name, string value, bool comma)

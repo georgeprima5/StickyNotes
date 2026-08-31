@@ -13,6 +13,7 @@ namespace StickyNotes
     internal interface IImeAware
     {
         bool Composing { get; }
+        void ResetComposing();
     }
 
     internal static class ImeMsg
@@ -26,6 +27,7 @@ namespace StickyNotes
     {
         private bool composing;
         public bool Composing { get { return composing; } }
+        public void ResetComposing() { composing = false; }
 
         protected override void WndProc(ref Message m)
         {
@@ -46,6 +48,7 @@ namespace StickyNotes
     {
         private bool composing;
         public bool Composing { get { return composing; } }
+        public void ResetComposing() { composing = false; }
 
         protected override void WndProc(ref Message m)
         {

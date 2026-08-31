@@ -11,6 +11,9 @@ namespace StickyNotes
         public static readonly List<NoteForm> Notes = new List<NoteForm>();
         public static bool Quitting;
 
+        private const int MaxDeferredSaves = 3;   // 最多延後約 3 秒
+        private static int deferredSaves;
+
         private static Timer saveTimer;
         private static Timer fadeTimer;
         private static NoteListForm list;
@@ -43,6 +46,21 @@ namespace StickyNotes
             }
         }
 
+        /// <summary>
+        /// 只有「看得見、而且真的握有輸入焦點」的便條才可能正在組字。
+        /// 隱藏起來或沒有焦點的便條就算旗標還留著 true，也不該擋住存檔。
+        /// </summary>
+        private static bool AnyComposing()
+        {
+            foreach (NoteForm n in Notes)
+            {
+                if (n.IsDisposed || !n.Visible) continue;
+                if (!n.ContainsFocus) continue;
+                if (n.IsComposing) return true;
+            }
+            return false;
+        }
+
         public static void RequestSave()
         {
             saveTimer.Stop();
@@ -53,21 +71,23 @@ namespace StickyNotes
         {
             saveTimer.Stop();
 
-            // 輸入法組字中就整個延後：這時候動視窗（標題、清單重建）會把組字打斷，
+            // 組字中先延後，因為這時候動視窗（標題、清單重建）會打斷輸入法，
             // 使用者停下來看候選字的那一刻最容易中招。
-            // 但結束/關機時（Quitting）必須強制存——程式都要關了，
+            //
+            // 但延後一定要有上限。原本只要有任何一張便條的組字旗標卡在 true，
+            // 這裡就會無限重排計時器，存檔永遠不執行，而且完全沒有徵兆——
+            // 實際發生過，壞了兩天才被發現。寧可偶爾打斷一次輸入，
+            // 也不能默默地不存檔。
+            //
+            // 結束／關機時（Quitting）一律強制存：程式都要關了，
             // 不存在打斷組字的問題，跳過反而會弄丟最後一段輸入。
-            if (!Quitting)
+            if (!Quitting && deferredSaves < MaxDeferredSaves && AnyComposing())
             {
-                foreach (NoteForm n in Notes)
-                {
-                    if (n.IsComposing)
-                    {
-                        RequestSave();
-                        return;
-                    }
-                }
+                deferredSaves++;
+                RequestSave();
+                return;
             }
+            deferredSaves = 0;
 
             var rows = new List<NoteData>();
             foreach (NoteForm n in Notes)
@@ -115,6 +135,7 @@ namespace StickyNotes
         {
             if (n == null || n.IsDisposed) return;
             n.SyncToData();
+            n.ResetComposing();     // 收起來的便條不可能還在組字，旗標留著會擋住存檔
             n.Data.Visible = false;
             n.Hide();
             RequestSave();

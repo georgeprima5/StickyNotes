@@ -235,6 +235,13 @@ namespace StickyNotes
             base.OnFormClosing(e);
         }
 
+        /// <summary>強制清掉組字旗標。便條被收起來或視窗要關掉時呼叫。</summary>
+        public void ResetComposing()
+        {
+            if (box != null) box.ResetComposing();
+            if (titleBox != null) titleBox.ResetComposing();
+        }
+
         public void ToggleTopMost()
         {
             Data.TopMost = !Data.TopMost;
