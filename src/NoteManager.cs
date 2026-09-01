@@ -11,9 +11,6 @@ namespace StickyNotes
         public static readonly List<NoteForm> Notes = new List<NoteForm>();
         public static bool Quitting;
 
-        private const int MaxDeferredSaves = 3;   // 最多延後約 3 秒
-        private static int deferredSaves;
-
         private static Timer saveTimer;
         private static Timer fadeTimer;
         private static NoteListForm list;
@@ -46,21 +43,6 @@ namespace StickyNotes
             }
         }
 
-        /// <summary>
-        /// 只有「看得見、而且真的握有輸入焦點」的便條才可能正在組字。
-        /// 隱藏起來或沒有焦點的便條就算旗標還留著 true，也不該擋住存檔。
-        /// </summary>
-        private static bool AnyComposing()
-        {
-            foreach (NoteForm n in Notes)
-            {
-                if (n.IsDisposed || !n.Visible) continue;
-                if (!n.ContainsFocus) continue;
-                if (n.IsComposing) return true;
-            }
-            return false;
-        }
-
         public static void RequestSave()
         {
             saveTimer.Stop();
@@ -71,32 +53,40 @@ namespace StickyNotes
         {
             saveTimer.Stop();
 
-            // 組字中先延後，因為這時候動視窗（標題、清單重建）會打斷輸入法，
-            // 使用者停下來看候選字的那一刻最容易中招。
+            // 「不要打斷輸入法」和「不要存檔」是兩件事，過去被綁在一起，
+            // 結果兩種修法各壞一邊：整個跳過會永遠不存檔，強制執行會把
+            // 使用者還沒選完的注音提前送出。
             //
-            // 但延後一定要有上限。原本只要有任何一張便條的組字旗標卡在 true，
-            // 這裡就會無限重排計時器，存檔永遠不執行，而且完全沒有徵兆——
-            // 實際發生過，壞了兩天才被發現。寧可偶爾打斷一次輸入，
-            // 也不能默默地不存檔。
-            //
-            // 結束／關機時（Quitting）一律強制存：程式都要關了，
-            // 不存在打斷組字的問題，跳過反而會弄丟最後一段輸入。
-            if (!Quitting && deferredSaves < MaxDeferredSaves && AnyComposing())
-            {
-                deferredSaves++;
-                RequestSave();
-                return;
-            }
-            deferredSaves = 0;
+            // 現在的做法：檔案一定寫，但正在組字的那張便條完全不碰——
+            // 讀取它的內容會讓輸入法確定組字。它的 Data 維持上一次的內容，
+            // 等組字結束後的下一次存檔自然會補上。
+            bool composing = false;
 
             var rows = new List<NoteData>();
             foreach (NoteForm n in Notes)
             {
-                n.SyncToData();
+                if (!Quitting && n.ActivelyComposing)
+                {
+                    composing = true;       // 這張先不讀，保留上次的 Data
+                }
+                else
+                {
+                    n.SyncToData();
+                }
                 rows.Add(n.Data);
             }
             Store.Save(rows);
-            RefreshList();
+
+            if (composing)
+            {
+                // 等一下再來一次，把剛打完的字補進去
+                RequestSave();
+            }
+            else
+            {
+                // 清單重建同樣會碰到控制項，組字期間一併跳過
+                RefreshList();
+            }
         }
 
         public static NoteForm Add(NoteForm near)

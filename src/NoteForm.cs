@@ -20,6 +20,15 @@ namespace StickyNotes
 
         public RichTextBox Box { get { return box; } }
 
+        /// <summary>
+        /// 這張便條此刻真的在組字：看得見、握有輸入焦點，而且旗標成立。
+        /// 隱藏或失焦的便條就算旗標沒清乾淨，也不算數。
+        /// </summary>
+        public bool ActivelyComposing
+        {
+            get { return !IsDisposed && Visible && ContainsFocus && IsComposing; }
+        }
+
         /// <summary>標題或內文任一個正在組字。組字期間不可以動視窗標題。</summary>
         public bool IsComposing
         {
